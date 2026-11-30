@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/collection-quality-profile-isolated.yml"
-ADMISSION_PIN = "8259016a6d2d03ca6cca8bf443a5844c36ed201f"
+ADMISSION_PIN = "9c8388d7f24ed9df47ceebaf8eb1037a48f888da"
 OBSERVER_PIN = "8d43dd0515d72f534ce9339b032fbddef1b3286d"
 
 
@@ -81,7 +81,7 @@ class IsolatedHeavyRoutingTests(unittest.TestCase):
                                                   C28_RETIRED_BEFORE, C29_PRELEASE_BEFORE, C30_CLOSED_BEFORE,
                                                   C31_INTAKE_BEFORE, C32_CLOSED_BEFORE, C33_CLOSED_BEFORE,
                                                   C34_PRELEASE_BEFORE, C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE,
-                                                  C38_INTAKE_BEFORE, operating)
+                                                  C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, operating)
         step = self.workflow["jobs"]["validate-inputs"]["steps"][0]
         pin = step["uses"].rsplit("@", 1)[1]
         raw = subprocess.check_output(["git", "show", pin + ":.github/actions/admit-incus-profile/admission.py"], cwd=ROOT)
@@ -90,7 +90,7 @@ class IsolatedHeavyRoutingTests(unittest.TestCase):
                        PODMAN_NETNS_BEFORE, CAPACITY_FAILURE_BEFORE, C22_CLOSED_BEFORE, C27_PRELEASE_BEFORE,
                        C28_RETIRED_BEFORE, C29_PRELEASE_BEFORE, C30_CLOSED_BEFORE,
                        C31_INTAKE_BEFORE, C32_CLOSED_BEFORE, C33_CLOSED_BEFORE, C34_PRELEASE_BEFORE,
-                       C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE, C38_INTAKE_BEFORE):
+                       C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE, C38_INTAKE_BEFORE, C39_RETIRED_BEFORE):
             for key, value in (("CALLER_BEFORE", parent.upper()),
                                ("CALLER_ATTEMPT", "2"), ("CALLER_EVENT", "pull_request"),
                                ("CALLER_REPOSITORY", "foreign/fork"), ("CALLER_TRIGGERING_ACTOR", "litdeg"),
