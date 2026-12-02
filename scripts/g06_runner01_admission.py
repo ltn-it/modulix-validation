@@ -608,7 +608,13 @@ def qualify(
 
 def github(repository, path, token, *, limit=MAX_REPLY_BYTES):
     require(bool(token), "native reader credential is not configured")
-    env = {"GH_TOKEN": token, "PATH": os.environ["PATH"], "GH_PROMPT_DISABLED": "1"}
+    env = {
+        "GH_TOKEN": token,
+        "PATH": os.environ["PATH"],
+        "GH_PROMPT_DISABLED": "1",
+        "HOME": "/tmp",
+        "GH_CONFIG_DIR": "/tmp/g06-gh",
+    }
     result = subprocess.run(
         ["gh", "api", "--hostname", "github.com", f"repos/{repository}/{path}"],
         env=env,

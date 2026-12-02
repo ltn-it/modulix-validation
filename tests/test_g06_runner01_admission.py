@@ -7,6 +7,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -434,6 +435,18 @@ class WorkflowGraphTests(unittest.TestCase):
             if name != "admission":
                 self.assertNotIn("G06_RUNNER01_PROOF_READ_TOKEN", str(job))
 
+    def test_admission_credential_is_scoped_and_closure_gets_only_job_token(self):
+        admission_step = self.jobs["admission"]["steps"][-1]
+        closure_step = self.jobs["closure"]["steps"][0]
+        self.assertIn(
+            "validation-controller/scripts/wunder-devtools-ee.sh", admission_step["run"]
+        )
+        self.assertIn("--network bridge", admission_step["run"])
+        self.assertIn("--read-only", admission_step["run"])
+        self.assertNotIn("/var/run/docker.sock", admission_step["run"])
+        self.assertEqual("${{ github.token }}", closure_step["env"]["GITHUB_TOKEN"])
+        self.assertNotIn("EVIDENCE_TOKEN", closure_step["env"])
+
     def test_release_handoff_records_the_exact_referenced_artifacts(self):
         step = self.jobs["final-result"]["steps"][1]
         with tempfile.TemporaryDirectory() as working:
@@ -452,8 +465,17 @@ class WorkflowGraphTests(unittest.TestCase):
                 "CLOSURE_ARTIFACT_ID": "15005",
                 "CLOSURE_SHA256": digest(b"closure"),
             }
+            container, compiler = step["run"].split("<<'PY'\n", 1)
+            self.assertIn("--network none", container)
+            self.assertNotIn("EVIDENCE_TOKEN", container)
+            self.assertTrue(compiler.endswith("\nPY\n"))
             result = subprocess.run(
-                ["bash", "-c", step["run"]], env=env, capture_output=True, check=False
+                [sys.executable, "-"],
+                input=compiler.removesuffix("\nPY\n"),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(0, result.returncode, result.stderr)
             manifest = Path(working) / "g06-runner01-release.json"

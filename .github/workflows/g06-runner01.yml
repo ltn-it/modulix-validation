@@ -33,6 +33,7 @@ jobs:
       candidate-artifact-id: ${{ steps.admit.outputs.candidate-artifact-id }}
       candidate-sha256: ${{ steps.admit.outputs.candidate-sha256 }}
       generation: ${{ steps.admit.outputs.generation }}
+      devtools-image: ${{ steps.admit.outputs.devtools-image }}
     steps:
       - name: Require enrolled controller before checkout
         env:
@@ -70,7 +71,23 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C validation-controller rev-parse HEAD)" = "$GATEWAY_SHA"
-          python3 validation-controller/scripts/g06_runner01_admission.py
+          image="$(sed -n 's/^IMAGE="\([^"]*\)"$/\1/p' validation-controller/scripts/wunder-devtools-ee.sh)"
+          [[ "$image" =~ ^quay[.]io/l-it/ee-wunder-devtools-ubi9:v[0-9]+[.][0-9]+[.][0-9]+@sha256:[0-9a-f]{64}$ ]]
+          output="$(mktemp "$RUNNER_TEMP/g06-admission.XXXXXX")"
+          trap 'rm -f -- "$output"' EXIT
+          docker run --rm --entrypoint '' --read-only --network bridge \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,noexec,nosuid,nodev \
+            --mount "type=bind,source=$PWD/validation-controller,target=/workspace,readonly" \
+            --workdir /workspace --env GITHUB_OUTPUT=/dev/stdout \
+            --env ADMISSION_RUN_ID --env CALLER_RUN_ID --env CALLER_SHA \
+            --env CALLER_REF --env CALLER_EVENT --env CALLER_ATTEMPT \
+            --env CALLER_ACTOR --env CALLER_ACTOR_ID --env CALLER_WORKFLOW \
+            --env EVIDENCE_TOKEN --env CALLER_TOKEN --env GATEWAY_SHA \
+            --env MANAGEMENT_WORKFLOW_SHA256 \
+            "$image" python3 scripts/g06_runner01_admission.py > "$output"
+          cat "$output" >> "$GITHUB_OUTPUT"
+          printf 'devtools-image=%s\n' "$image" >> "$GITHUB_OUTPUT"
 
   heavy-execute:
     name: heavy / keycloak-heavy / ubuntu-24.04
@@ -317,6 +334,7 @@ jobs:
         id: closure
         env:
           ADMISSION_RUN_ID: ${{ inputs.admission-run-id }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$ADMISSION_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
@@ -355,6 +373,7 @@ jobs:
           done
       - name: Record the immutable candidate and custody references
         env:
+          DEVTOOLS_IMAGE: ${{ needs.admission.outputs.devtools-image }}
           SOURCE_SHA: ${{ needs.admission.outputs.source }}
           BUILD_RUN_ID: ${{ needs.admission.outputs.candidate-run-id }}
           CANDIDATE_ARTIFACT_ID: ${{ needs.admission.outputs.candidate-artifact-id }}
@@ -366,7 +385,19 @@ jobs:
           CLOSURE_SHA256: ${{ needs.closure.outputs.artifact-digest }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          [[ "$DEVTOOLS_IMAGE" =~ ^quay[.]io/l-it/ee-wunder-devtools-ubi9:v[0-9]+[.][0-9]+[.][0-9]+@sha256:[0-9a-f]{64}$ ]]
+          output="$RUNNER_TEMP/g06-runner01-handoff"
+          mkdir -m 0700 -- "$output"
+          docker run --rm --interactive --entrypoint '' --read-only \
+            --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,noexec,nosuid,nodev \
+            --mount "type=bind,source=$output,target=/out" \
+            --env RUNNER_TEMP=/out --env GITHUB_REPOSITORY \
+            --env GITHUB_RUN_ID --env GITHUB_RUN_ATTEMPT \
+            --env SOURCE_SHA --env BUILD_RUN_ID --env CANDIDATE_ARTIFACT_ID \
+            --env CANDIDATE_SHA256 --env MANAGEMENT_RUN_ID \
+            --env ADMISSION_SHA256 --env GENERATION --env CLOSURE_ARTIFACT_ID \
+            --env CLOSURE_SHA256 "$DEVTOOLS_IMAGE" python3 - <<'PY'
           import json
           import os
           import re
@@ -407,6 +438,6 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
         with:
           name: g06-runner01-release-${{ github.run_id }}-1
-          path: ${{ runner.temp }}/g06-runner01-release.json
+          path: ${{ runner.temp }}/g06-runner01-handoff/g06-runner01-release.json
           if-no-files-found: error
           retention-days: 30
