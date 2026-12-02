@@ -599,6 +599,10 @@ def qualify(
         "source-sha": dispatch["source"],
         "candidate-artifact": "collection-candidate-" + dispatch["source"],
         "admission-sha256": hashlib.sha256(raw).hexdigest(),
+        "candidate-run-id": receipt["candidate"]["run_id"],
+        "candidate-artifact-id": receipt["candidate"]["artifact_id"],
+        "candidate-sha256": receipt["candidate"]["artifact_sha256"],
+        "generation": receipt["generation"],
     }
 
 

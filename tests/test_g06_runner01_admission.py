@@ -5,6 +5,9 @@ import copy
 import hashlib
 import io
 import json
+import os
+import subprocess
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -430,6 +433,37 @@ class WorkflowGraphTests(unittest.TestCase):
         for name, job in self.jobs.items():
             if name != "admission":
                 self.assertNotIn("G06_RUNNER01_PROOF_READ_TOKEN", str(job))
+
+    def test_release_handoff_records_the_exact_referenced_artifacts(self):
+        step = self.jobs["final-result"]["steps"][1]
+        with tempfile.TemporaryDirectory() as working:
+            env = os.environ | {
+                "RUNNER_TEMP": working,
+                "GITHUB_REPOSITORY": admission.PRODUCT,
+                "GITHUB_RUN_ID": str(DISPATCH_RUN),
+                "GITHUB_RUN_ATTEMPT": "1",
+                "SOURCE_SHA": SOURCE,
+                "BUILD_RUN_ID": str(CANDIDATE_RUN),
+                "CANDIDATE_ARTIFACT_ID": str(CANDIDATE_ARTIFACT),
+                "CANDIDATE_SHA256": digest(b"candidate"),
+                "MANAGEMENT_RUN_ID": str(MANAGEMENT_RUN),
+                "ADMISSION_SHA256": digest(b"admission"),
+                "GENERATION": "2",
+                "CLOSURE_ARTIFACT_ID": "15005",
+                "CLOSURE_SHA256": digest(b"closure"),
+            }
+            result = subprocess.run(
+                ["bash", "-c", step["run"]], env=env, capture_output=True, check=False
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
+            manifest = Path(working) / "g06-runner01-release.json"
+            evidence = json.loads(manifest.read_text())
+            self.assertEqual(CANDIDATE_RUN, evidence["build_run_id"])
+            self.assertEqual(CANDIDATE_ARTIFACT, evidence["candidate_artifact_id"])
+            self.assertEqual(DISPATCH_RUN, evidence["workflow_run_id"])
+            self.assertEqual(
+                digest(b"closure"), evidence["root_closure_artifact_sha256"]
+            )
 
 
 if __name__ == "__main__":

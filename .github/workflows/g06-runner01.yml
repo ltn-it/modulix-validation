@@ -25,6 +25,11 @@ jobs:
     outputs:
       source: ${{ steps.admit.outputs.source-sha }}
       artifact: ${{ steps.admit.outputs.candidate-artifact }}
+      admission-sha256: ${{ steps.admit.outputs.admission-sha256 }}
+      candidate-run-id: ${{ steps.admit.outputs.candidate-run-id }}
+      candidate-artifact-id: ${{ steps.admit.outputs.candidate-artifact-id }}
+      candidate-sha256: ${{ steps.admit.outputs.candidate-sha256 }}
+      generation: ${{ steps.admit.outputs.generation }}
     steps:
       - name: Require enrolled controller before checkout
         env:
@@ -302,6 +307,9 @@ jobs:
       checks: read
       actions: read
       id-token: write
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Observe and sign the terminal custody of this admission
         id: closure
@@ -313,6 +321,7 @@ jobs:
           exec /usr/libexec/lightning-it/incus-runtime-client observe-suite-closure \
             --admission-run-id "$ADMISSION_RUN_ID"
       - name: Upload the signed custody of this exact native run
+        id: upload
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
         with:
           name: ${{ steps.closure.outputs.root-closure-artifact }}
@@ -342,3 +351,60 @@ jobs:
           for result in "$ADMISSION" "$HEAVY" "$ACCEPTANCE" "$FAILURE" "$BROKER_CANCEL" "$EXPIRY" "$CLOSURE"; do
             test "$result" = success
           done
+      - name: Record the immutable candidate and custody references
+        env:
+          SOURCE_SHA: ${{ needs.admission.outputs.source }}
+          BUILD_RUN_ID: ${{ needs.admission.outputs.candidate-run-id }}
+          CANDIDATE_ARTIFACT_ID: ${{ needs.admission.outputs.candidate-artifact-id }}
+          CANDIDATE_SHA256: ${{ needs.admission.outputs.candidate-sha256 }}
+          MANAGEMENT_RUN_ID: ${{ inputs.admission-run-id }}
+          ADMISSION_SHA256: ${{ needs.admission.outputs.admission-sha256 }}
+          GENERATION: ${{ needs.admission.outputs.generation }}
+          CLOSURE_ARTIFACT_ID: ${{ needs.closure.outputs.artifact-id }}
+          CLOSURE_SHA256: ${{ needs.closure.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          e = os.environ
+          integer = {
+              "build_run_id": "BUILD_RUN_ID",
+              "candidate_artifact_id": "CANDIDATE_ARTIFACT_ID",
+              "management_run_id": "MANAGEMENT_RUN_ID",
+              "generation": "GENERATION",
+              "workflow_run_id": "GITHUB_RUN_ID",
+              "root_closure_artifact_id": "CLOSURE_ARTIFACT_ID",
+          }
+          if e["GITHUB_RUN_ATTEMPT"] != "1" or any(
+              re.fullmatch(r"[1-9][0-9]{0,18}", e[name]) is None
+              for name in integer.values()
+          ):
+              raise SystemExit("Unexpected native handoff identifiers")
+          if re.fullmatch(r"[0-9a-f]{40}", e["SOURCE_SHA"]) is None or any(
+              re.fullmatch(r"[0-9a-f]{64}", e[name]) is None
+              for name in ("CANDIDATE_SHA256", "ADMISSION_SHA256", "CLOSURE_SHA256")
+          ):
+              raise SystemExit("Unexpected native handoff digests")
+          document = {
+              "schema": 1, "state": "fixed-suite-passed", "run_attempt": 1,
+              "repository": e["GITHUB_REPOSITORY"], "source_sha": e["SOURCE_SHA"],
+              "candidate_sha256": e["CANDIDATE_SHA256"],
+              "admission_sha256": e["ADMISSION_SHA256"],
+              "root_closure_artifact_sha256": e["CLOSURE_SHA256"],
+              **{key: int(e[name]) for key, name in integer.items()},
+          }
+          path = Path(e["RUNNER_TEMP"]) / "g06-runner01-release.json"
+          with path.open("x", encoding="utf-8") as output:
+              output.write(json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n")
+          PY
+      - name: Upload exact-source release handoff
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: g06-runner01-release-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/g06-runner01-release.json
+          if-no-files-found: error
+          retention-days: 30
