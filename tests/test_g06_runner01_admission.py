@@ -121,7 +121,7 @@ def receipt():
         },
         "effect": {
             "reservation_ref": "refs/tags/g06-runner01/v1/2/reservation",
-            "reservation_commit": SOURCE,
+            "reservation_commit": MANAGEMENT_HEAD,
             "reservation_tag_sha": "4" * 40,
             "protection_id": 37,
             "selector": gateway.copy(),
@@ -315,6 +315,13 @@ class NativeAdmissionTests(unittest.TestCase):
         self.assertEqual(SOURCE, result["source-sha"])
         self.assertEqual("collection-candidate-" + SOURCE, result["candidate-artifact"])
         self.assertRegex(result["admission-sha256"], r"^[0-9a-f]{64}$")
+
+    def test_receipt_requires_reservation_on_native_operation_commit(self):
+        self.admission_document["effect"]["reservation_commit"] = SOURCE
+        with self.assertRaisesRegex(
+            admission.AdmissionError, "reservation origination"
+        ):
+            self.qualify()
 
     def test_candidate_cannot_be_substituted(self):
         self.admission_document["candidate"]["artifact_sha256"] = "e" * 64

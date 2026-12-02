@@ -440,6 +440,49 @@ def verify_producer(read, run_id, expected_digest):
     return source, path
 
 
+def verify_receipt_operation(read, receipt):
+    management = receipt["management"]
+    effect = receipt["effect"]
+    original = management["operation_run_id"]
+    if original == management["run_id"]:
+        require(
+            effect["reservation_commit"] == management["sha"],
+            "reservation origination changed",
+        )
+        return
+    path = f"actions/runs/{original}"
+    run = read(f"{path}/attempts/1")
+    require(
+        fields(
+            run,
+            id=original,
+            run_attempt=1,
+            workflow_id=MANAGEMENT_WORKFLOW_ID,
+            path=MANAGEMENT_WORKFLOW,
+            event="workflow_dispatch",
+            head_branch="main",
+            head_sha=effect["reservation_commit"],
+            status="completed",
+        )
+        and run.get("conclusion") in {"failure", "cancelled", "success"},
+        "original protected operation changed",
+    )
+    check_repository(run, MANAGEMENT, MANAGEMENT_ID)
+    check_actor(run)
+    current = read(path)
+    require(
+        fields(
+            current,
+            id=original,
+            run_attempt=1,
+            head_sha=effect["reservation_commit"],
+            status="completed",
+        )
+        and current.get("conclusion") == run["conclusion"],
+        "original operation attempt advanced",
+    )
+
+
 def verify_candidate(read, candidate):
     run_id = candidate["run_id"]
     source = candidate["source_sha"]
@@ -540,6 +583,7 @@ def qualify(
         source=dispatch["source"],
         gateway_sha=gateway_sha,
     )
+    verify_receipt_operation(mgmt_read, receipt)
     for reader, policy in (
         (product_read, receipt["caller"]),
         (validation_read, receipt["gateway"]),
