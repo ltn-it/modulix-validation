@@ -12,6 +12,9 @@ on:
 
 permissions: {}
 
+env:
+  G06_MANAGEMENT_ADMISSION_RUN_ID: ${{ inputs.admission-run-id }}
+
 jobs:
   admission:
     name: Verify native Runner01 admission
@@ -46,7 +49,6 @@ jobs:
         with:
           repository: ltn-it/modulix-validation
           ref: ${{ vars.G06_RUNNER01_VALIDATION_SHA }}
-          token: ${{ secrets.G06_RUNNER01_PROOF_READ_TOKEN }}
           path: validation-controller
           persist-credentials: false
       - name: Qualify the exact protected Management receipt and candidate

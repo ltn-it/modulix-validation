@@ -645,7 +645,7 @@ def main():
         outputs = qualify(
             reader(MANAGEMENT, evidence_token),
             reader(PRODUCT, caller_token),
-            reader(VALIDATION, evidence_token),
+            reader(VALIDATION, caller_token),
             lambda artifact_id: github(
                 MANAGEMENT,
                 f"actions/artifacts/{artifact_id}/zip",
