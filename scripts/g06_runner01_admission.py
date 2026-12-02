@@ -464,7 +464,7 @@ def verify_receipt_operation(read, receipt):
             head_sha=effect["reservation_commit"],
             status="completed",
         )
-        and run.get("conclusion") in {"failure", "cancelled", "success"},
+        and run.get("conclusion") in {"failure", "cancelled", "timed_out", "success"},
         "original protected operation changed",
     )
     check_repository(run, MANAGEMENT, MANAGEMENT_ID)

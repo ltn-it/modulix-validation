@@ -327,6 +327,19 @@ class NativeAdmissionTests(unittest.TestCase):
         ):
             self.qualify()
 
+    def test_receipt_can_reconcile_a_protected_timed_out_apply(self):
+        original_id = MANAGEMENT_RUN - 1
+        original_sha = "7" * 40
+        self.admission_document["management"]["operation_run_id"] = original_id
+        self.admission_document["effect"]["reservation_commit"] = original_sha
+        original = copy.deepcopy(self.management[self.manage_run_path])
+        original.update(id=original_id, head_sha=original_sha, conclusion="timed_out")
+        self.management[f"actions/runs/{original_id}"] = original
+        self.management[f"actions/runs/{original_id}/attempts/1"] = copy.deepcopy(
+            original
+        )
+        self.assertEqual(SOURCE, self.qualify()["source-sha"])
+
     def test_candidate_cannot_be_substituted(self):
         self.admission_document["candidate"]["artifact_sha256"] = "e" * 64
         with self.assertRaisesRegex(
