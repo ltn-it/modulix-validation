@@ -50,6 +50,7 @@ C39_RETIRED_BEFORE = "2db7fb14e69b76643e166f38682c70a63d8e9d3f"
 C40_CLOSED_BEFORE = "f8c7554b3eccf17df1c99585efc01bacbe88cbc7"
 C41_PREINTAKE_BEFORE = "e327278a00912d275e734833de85a01cc2555f2c"
 C42_BEFORE = "c84283d05ec04bdee94ebf71093903d88dbc0a23"
+C43_CLOSED_BEFORE = "30054e9409b7a32175ccde30411319b456b1f5e9"
 PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED, FIFTH_FAILED_WITH_EFFECTS,
            SIXTH_FAILED_POST_CONTEXT, SEVENTH_FAILED_NATIVE_EXPIRY, EIGHTH_FAILED_CATALOGUE_READER,
            NINTH_FAILED_PARTIAL_PREPARATION, TENTH_FAILED_BEFORE_LEASE, VERIFIED_CLOSURE, PODMAN_REPAIR_BEFORE,
@@ -58,7 +59,8 @@ PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED
            C22_CLOSED_BEFORE, C26_PRELEASE_BEFORE, C27_PRELEASE_BEFORE, C28_RETIRED_BEFORE, C29_PRELEASE_BEFORE,
            C30_CLOSED_BEFORE, C31_INTAKE_BEFORE, C32_CLOSED_BEFORE, C33_CLOSED_BEFORE, C34_PRELEASE_BEFORE,
            C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE,
-           C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE, C41_PREINTAKE_BEFORE, C42_BEFORE)
+           C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE, C41_PREINTAKE_BEFORE, C42_BEFORE,
+           C43_CLOSED_BEFORE)
 CASES = ("failure", "broker-cancel", "expiry-controller-loss")
 
 
@@ -191,6 +193,29 @@ class OperatingContinuationEntryTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertEqual(result.stderr, "Incus admission refused\n")
 
+    def test_exact_closed_c43_parent_admits_both_actors_and_three_cases(self):
+        self.assert_admitted(C43_CLOSED_BEFORE)
+
+    def test_closed_c43_parent_refuses_security_drift_attempt_event_and_actor_changes(self):
+        changes = (
+            ("CALLER_BEFORE", C43_CLOSED_BEFORE[:-1] + "8"),
+            ("CALLER_ATTEMPT", "2"),
+            ("CALLER_EVENT", "workflow_dispatch"),
+            ("CALLER_ACTOR", "unknown"),
+            ("CALLER_ACTOR_ID", "42"),
+            ("CALLER_ACTOR_TYPE", "Bot"),
+            ("CALLER_TRIGGERING_ACTOR", "litdeg"),
+            ("CALLER_REF_PROTECTED", "false"),
+            ("CALLER_WORKFLOW_REF", "ltn-it/ansible-collection-supplementary/.github/workflows/other.yml@refs/heads/main"),
+        )
+        for case in CASES:
+            for key, value in changes:
+                with self.subTest(case=case, key=key, value=value):
+                    result = run_entry(operating(C43_CLOSED_BEFORE, case=case) | {key: value})
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr, "Incus admission refused\n")
+
     def test_ninth_partial_preparation_parent_admits_both_actors_and_three_cases(self):
         # Root must separately prove the original retained UNKNOWN and its
         # independent retirement. Hosted admission grants scheduling only.
@@ -221,6 +246,7 @@ class OperatingContinuationEntryTests(unittest.TestCase):
             ("CALLER_BEFORE", C40_CLOSED_BEFORE[:-1] + "6"),
             ("CALLER_BEFORE", C41_PREINTAKE_BEFORE[:-1] + "6"),
             ("CALLER_BEFORE", C42_BEFORE[:-1] + "2"),
+            ("CALLER_BEFORE", C43_CLOSED_BEFORE[:-1] + "8"),
             ("CALLER_ATTEMPT", "2"),
             ("CALLER_EVENT", "workflow_dispatch"),
             ("CALLER_EVENT", "pull_request"),
