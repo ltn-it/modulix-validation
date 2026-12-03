@@ -1,0 +1,443 @@
+# yamllint disable rule:truthy
+---
+name: Stable protected Runner01 validation
+
+on:
+  workflow_call:
+    inputs:
+      admission-run-id:
+        description: Native Management admission run locator.
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  G06_MANAGEMENT_ADMISSION_RUN_ID: ${{ inputs.admission-run-id }}
+
+jobs:
+  admission:
+    name: Verify native Runner01 admission
+    if: github.repository == 'ltn-it/ansible-collection-supplementary' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: g06-runner01-proof-read
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source: ${{ steps.admit.outputs.source-sha }}
+      artifact: ${{ steps.admit.outputs.candidate-artifact }}
+      admission-sha256: ${{ steps.admit.outputs.admission-sha256 }}
+      candidate-run-id: ${{ steps.admit.outputs.candidate-run-id }}
+      candidate-artifact-id: ${{ steps.admit.outputs.candidate-artifact-id }}
+      candidate-sha256: ${{ steps.admit.outputs.candidate-sha256 }}
+      generation: ${{ steps.admit.outputs.generation }}
+      devtools-image: ${{ steps.admit.outputs.devtools-image }}
+    steps:
+      - name: Require enrolled controller before checkout
+        env:
+          GATEWAY_SHA: ${{ vars.G06_RUNNER01_VALIDATION_SHA }}
+          MANAGEMENT_WORKFLOW_SHA256: ${{ vars.G06_RUNNER01_MANAGEMENT_WORKFLOW_SHA256 }}
+          EVIDENCE_TOKEN: ${{ secrets.G06_RUNNER01_PROOF_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$GATEWAY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$MANAGEMENT_WORKFLOW_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test -n "$EVIDENCE_TOKEN"
+      - name: Checkout the enrolled immutable Validation controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          repository: ltn-it/modulix-validation
+          ref: ${{ vars.G06_RUNNER01_VALIDATION_SHA }}
+          path: validation-controller
+          persist-credentials: false
+      - name: Qualify the exact protected Management receipt and candidate
+        id: admit
+        env:
+          ADMISSION_RUN_ID: ${{ inputs.admission-run-id }}
+          CALLER_RUN_ID: ${{ github.run_id }}
+          CALLER_SHA: ${{ github.sha }}
+          CALLER_REF: ${{ github.ref }}
+          CALLER_EVENT: ${{ github.event_name }}
+          CALLER_ATTEMPT: ${{ github.run_attempt }}
+          CALLER_ACTOR: ${{ github.actor }}
+          CALLER_ACTOR_ID: ${{ github.actor_id }}
+          CALLER_WORKFLOW: ${{ github.workflow_ref }}
+          EVIDENCE_TOKEN: ${{ secrets.G06_RUNNER01_PROOF_READ_TOKEN }}
+          CALLER_TOKEN: ${{ github.token }}
+          GATEWAY_SHA: ${{ vars.G06_RUNNER01_VALIDATION_SHA }}
+          MANAGEMENT_WORKFLOW_SHA256: ${{ vars.G06_RUNNER01_MANAGEMENT_WORKFLOW_SHA256 }}
+        run: |
+          set -euo pipefail
+          test "$(git -C validation-controller rev-parse HEAD)" = "$GATEWAY_SHA"
+          image="$(sed -n 's/^IMAGE="\([^"]*\)"$/\1/p' validation-controller/scripts/wunder-devtools-ee.sh)"
+          [[ "$image" =~ ^quay[.]io/l-it/ee-wunder-devtools-ubi9:v[0-9]+[.][0-9]+[.][0-9]+@sha256:[0-9a-f]{64}$ ]]
+          output="$(mktemp "$RUNNER_TEMP/g06-admission.XXXXXX")"
+          trap 'rm -f -- "$output"' EXIT
+          docker run --rm --entrypoint '' --read-only --network bridge \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,noexec,nosuid,nodev \
+            --mount "type=bind,source=$PWD/validation-controller,target=/workspace,readonly" \
+            --workdir /workspace --env GITHUB_OUTPUT=/dev/stdout \
+            --env ADMISSION_RUN_ID --env CALLER_RUN_ID --env CALLER_SHA \
+            --env CALLER_REF --env CALLER_EVENT --env CALLER_ATTEMPT \
+            --env CALLER_ACTOR --env CALLER_ACTOR_ID --env CALLER_WORKFLOW \
+            --env EVIDENCE_TOKEN --env CALLER_TOKEN --env GATEWAY_SHA \
+            --env MANAGEMENT_WORKFLOW_SHA256 \
+            "$image" python3 scripts/g06_runner01_admission.py > "$output"
+          cat "$output" >> "$GITHUB_OUTPUT"
+          printf 'devtools-image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
+  heavy-execute:
+    name: heavy / keycloak-heavy / ubuntu-24.04
+    needs: [admission]
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Run prepared Incus cell through the installed host runtime
+        uses: ltn-it/modulix-validation/.github/actions/run-incus-runtime-profile@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          profile: heavy
+          scenario: keycloak-heavy
+          target: ubuntu-24.04
+          image: 38a97063887ebedb3596275e498ee5da4bb0508c28f14d247118d6205fc8cc9c
+          instance-type: vm
+          roles: keycloak_cac,keycloak_deploy
+          candidate-artifact: ${{ needs.admission.outputs.artifact }}
+          source-sha: ${{ needs.admission.outputs.source }}
+          junit-required: "true"
+          allure-required: "true"
+          cpu-limit: "4"
+          memory-limit: 12GiB
+          disk-limit: 24GiB
+
+  heavy-final:
+    name: Final quality / heavy / keycloak-heavy / ubuntu-24.04
+    needs: [admission, heavy-execute]
+    if: always() && needs.admission.result == 'success' && needs.heavy-execute.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Observe the original cell only after its execution job ended
+        uses: ltn-it/modulix-validation/.github/actions/observe-incus-runtime-profile@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          profile: heavy
+          scenario: keycloak-heavy
+          target: ubuntu-24.04
+
+  acceptance-execute:
+    name: application_acceptance / keycloak-application-acceptance / ubuntu-24.04
+    needs: [admission, heavy-final]
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Run prepared Incus cell through the installed host runtime
+        uses: ltn-it/modulix-validation/.github/actions/run-incus-runtime-profile@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          profile: application_acceptance
+          scenario: keycloak-application-acceptance
+          target: ubuntu-24.04
+          image: 38a97063887ebedb3596275e498ee5da4bb0508c28f14d247118d6205fc8cc9c
+          instance-type: vm
+          roles: keycloak_cac,keycloak_deploy
+          candidate-artifact: ${{ needs.admission.outputs.artifact }}
+          source-sha: ${{ needs.admission.outputs.source }}
+          junit-required: "true"
+          allure-required: "true"
+          cpu-limit: "4"
+          memory-limit: 12GiB
+          disk-limit: 24GiB
+
+  acceptance-final:
+    name: Final quality / application_acceptance / keycloak-application-acceptance / ubuntu-24.04
+    needs: [admission, acceptance-execute]
+    if: always() && needs.admission.result == 'success' && needs.acceptance-execute.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Observe the original cell only after its execution job ended
+        uses: ltn-it/modulix-validation/.github/actions/observe-incus-runtime-profile@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          profile: application_acceptance
+          scenario: keycloak-application-acceptance
+          target: ubuntu-24.04
+
+  failure-custody:
+    name: Operating custody / failure
+    needs: [admission, acceptance-final]
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Assert actual failure handling through the Root broker
+        uses: ltn-it/modulix-validation/.github/actions/run-operating-drill@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          case: failure
+
+  failure-final:
+    name: Operating result / failure
+    needs: [admission, failure-custody]
+    if: always() && needs.admission.result == 'success' && needs.failure-custody.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Verify original custody after the real execution job ends
+        uses: ltn-it/modulix-validation/.github/actions/observe-operating-drill@8d43dd0515d72f534ce9339b032fbddef1b3286d
+        with:
+          case: failure
+
+  cancel-custody:
+    name: Operating custody / broker-cancel
+    needs: [admission, failure-final]
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Assert actual failure handling through the Root broker
+        uses: ltn-it/modulix-validation/.github/actions/run-operating-drill@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          case: broker-cancel
+
+  cancel-final:
+    name: Operating result / broker-cancel
+    needs: [admission, cancel-custody]
+    if: always() && needs.admission.result == 'success' && needs.cancel-custody.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Verify original custody after the real execution job ends
+        uses: ltn-it/modulix-validation/.github/actions/observe-operating-drill@8d43dd0515d72f534ce9339b032fbddef1b3286d
+        with:
+          case: broker-cancel
+
+  expiry-custody:
+    name: Operating custody / expiry-controller-loss
+    needs: [admission, cancel-final]
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Assert actual failure handling through the Root broker
+        uses: ltn-it/modulix-validation/.github/actions/run-operating-drill@4126ba6c0c3137d3970f8d26a36f5128ad8fd563
+        with:
+          case: expiry-controller-loss
+
+  expiry-final:
+    name: Operating result / expiry-controller-loss
+    needs: [admission, expiry-custody]
+    if: always() && needs.admission.result == 'success' && needs.expiry-custody.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Verify original custody after the real execution job ends
+        uses: ltn-it/modulix-validation/.github/actions/observe-operating-drill@8d43dd0515d72f534ce9339b032fbddef1b3286d
+        with:
+          case: expiry-controller-loss
+
+  closure:
+    name: Publish closed Runner01 custody
+    needs: [admission, heavy-execute, heavy-final, acceptance-final, failure-final, cancel-final, expiry-final]
+    if: always() && needs.admission.result == 'success' && needs.heavy-execute.result != 'skipped'
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+      id-token: write
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - name: Observe and sign the terminal custody of this admission
+        id: closure
+        env:
+          ADMISSION_RUN_ID: ${{ inputs.admission-run-id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ADMISSION_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          exec /usr/libexec/lightning-it/incus-runtime-client observe-suite-closure \
+            --admission-run-id "$ADMISSION_RUN_ID"
+      - name: Upload the signed custody of this exact native run
+        id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: ${{ steps.closure.outputs.root-closure-artifact }}
+          path: ${{ steps.closure.outputs.root-closure-directory }}
+          if-no-files-found: error
+          retention-days: 30
+
+  final-result:
+    name: G06 Runner01 final result
+    needs: [admission, heavy-final, acceptance-final, failure-final, cancel-final, expiry-final, closure]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all five independent Runner01 results
+        env:
+          ADMISSION: ${{ needs.admission.result }}
+          HEAVY: ${{ needs.heavy-final.result }}
+          ACCEPTANCE: ${{ needs.acceptance-final.result }}
+          FAILURE: ${{ needs.failure-final.result }}
+          BROKER_CANCEL: ${{ needs.cancel-final.result }}
+          EXPIRY: ${{ needs.expiry-final.result }}
+          CLOSURE: ${{ needs.closure.result }}
+        run: |
+          set -euo pipefail
+          for result in "$ADMISSION" "$HEAVY" "$ACCEPTANCE" "$FAILURE" "$BROKER_CANCEL" "$EXPIRY" "$CLOSURE"; do
+            test "$result" = success
+          done
+      - name: Record the immutable candidate and custody references
+        env:
+          DEVTOOLS_IMAGE: ${{ needs.admission.outputs.devtools-image }}
+          SOURCE_SHA: ${{ needs.admission.outputs.source }}
+          BUILD_RUN_ID: ${{ needs.admission.outputs.candidate-run-id }}
+          CANDIDATE_ARTIFACT_ID: ${{ needs.admission.outputs.candidate-artifact-id }}
+          CANDIDATE_SHA256: ${{ needs.admission.outputs.candidate-sha256 }}
+          MANAGEMENT_RUN_ID: ${{ inputs.admission-run-id }}
+          ADMISSION_SHA256: ${{ needs.admission.outputs.admission-sha256 }}
+          GENERATION: ${{ needs.admission.outputs.generation }}
+          CLOSURE_ARTIFACT_ID: ${{ needs.closure.outputs.artifact-id }}
+          CLOSURE_SHA256: ${{ needs.closure.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DEVTOOLS_IMAGE" =~ ^quay[.]io/l-it/ee-wunder-devtools-ubi9:v[0-9]+[.][0-9]+[.][0-9]+@sha256:[0-9a-f]{64}$ ]]
+          output="$RUNNER_TEMP/g06-runner01-handoff"
+          mkdir -m 0700 -- "$output"
+          docker run --rm --interactive --entrypoint '' --read-only \
+            --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,noexec,nosuid,nodev \
+            --mount "type=bind,source=$output,target=/out" \
+            --env RUNNER_TEMP=/out --env GITHUB_REPOSITORY \
+            --env GITHUB_RUN_ID --env GITHUB_RUN_ATTEMPT \
+            --env SOURCE_SHA --env BUILD_RUN_ID --env CANDIDATE_ARTIFACT_ID \
+            --env CANDIDATE_SHA256 --env MANAGEMENT_RUN_ID \
+            --env ADMISSION_SHA256 --env GENERATION --env CLOSURE_ARTIFACT_ID \
+            --env CLOSURE_SHA256 "$DEVTOOLS_IMAGE" python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          e = os.environ
+          integer = {
+              "build_run_id": "BUILD_RUN_ID",
+              "candidate_artifact_id": "CANDIDATE_ARTIFACT_ID",
+              "management_run_id": "MANAGEMENT_RUN_ID",
+              "generation": "GENERATION",
+              "workflow_run_id": "GITHUB_RUN_ID",
+              "root_closure_artifact_id": "CLOSURE_ARTIFACT_ID",
+          }
+          if e["GITHUB_RUN_ATTEMPT"] != "1" or any(
+              re.fullmatch(r"[1-9][0-9]{0,18}", e[name]) is None
+              for name in integer.values()
+          ):
+              raise SystemExit("Unexpected native handoff identifiers")
+          if re.fullmatch(r"[0-9a-f]{40}", e["SOURCE_SHA"]) is None or any(
+              re.fullmatch(r"[0-9a-f]{64}", e[name]) is None
+              for name in ("CANDIDATE_SHA256", "ADMISSION_SHA256", "CLOSURE_SHA256")
+          ):
+              raise SystemExit("Unexpected native handoff digests")
+          document = {
+              "schema": 1, "state": "fixed-suite-passed", "run_attempt": 1,
+              "repository": e["GITHUB_REPOSITORY"], "source_sha": e["SOURCE_SHA"],
+              "candidate_sha256": e["CANDIDATE_SHA256"],
+              "admission_sha256": e["ADMISSION_SHA256"],
+              "root_closure_artifact_sha256": e["CLOSURE_SHA256"],
+              **{key: int(e[name]) for key, name in integer.items()},
+          }
+          path = Path(e["RUNNER_TEMP"]) / "g06-runner01-release.json"
+          with path.open("x", encoding="utf-8") as output:
+              output.write(json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n")
+          PY
+      - name: Upload exact-source release handoff
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: g06-runner01-release-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/g06-runner01-handoff/g06-runner01-release.json
+          if-no-files-found: error
+          retention-days: 30
