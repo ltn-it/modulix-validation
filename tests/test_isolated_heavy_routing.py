@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/collection-quality-profile-isolated.yml"
-ADMISSION_PIN = "14f5767556ee24779777ab7a7b319be211dffeee"
+ADMISSION_PIN = "716558363e61abc4f074673b14c6064acfe433dd"
 OBSERVER_PIN = "8d43dd0515d72f534ce9339b032fbddef1b3286d"
 
 
@@ -83,7 +83,7 @@ class IsolatedHeavyRoutingTests(unittest.TestCase):
                                                   C34_PRELEASE_BEFORE, C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE,
                                                   C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE,
                                                   C41_PREINTAKE_BEFORE, C42_BEFORE, C43_CLOSED_BEFORE,
-                                                  C44_CLOSED_BEFORE, operating)
+                                                  C44_CLOSED_BEFORE, C45_TERMINAL_INTAKE_BEFORE, operating)
         step = self.workflow["jobs"]["validate-inputs"]["steps"][0]
         pin = step["uses"].rsplit("@", 1)[1]
         raw = subprocess.check_output(["git", "show", pin + ":.github/actions/admit-incus-profile/admission.py"], cwd=ROOT)
@@ -94,7 +94,7 @@ class IsolatedHeavyRoutingTests(unittest.TestCase):
                        C31_INTAKE_BEFORE, C32_CLOSED_BEFORE, C33_CLOSED_BEFORE, C34_PRELEASE_BEFORE,
                        C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE,
                        C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE, C41_PREINTAKE_BEFORE,
-                       C42_BEFORE, C43_CLOSED_BEFORE, C44_CLOSED_BEFORE):
+                       C42_BEFORE, C43_CLOSED_BEFORE, C44_CLOSED_BEFORE, C45_TERMINAL_INTAKE_BEFORE):
             for key, value in (("CALLER_BEFORE", parent.upper()),
                                ("CALLER_ATTEMPT", "2"), ("CALLER_EVENT", "pull_request"),
                                ("CALLER_REPOSITORY", "foreign/fork"), ("CALLER_TRIGGERING_ACTOR", "litdeg"),
