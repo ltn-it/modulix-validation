@@ -54,6 +54,7 @@ C43_CLOSED_BEFORE = "30054e9409b7a32175ccde30411319b456b1f5e9"
 C44_CLOSED_BEFORE = "acbefa91bec7eb71de5a17fce81fbc92222340cd"
 C45_TERMINAL_INTAKE_BEFORE = "94c11a345ccfec6a230ba155370d638f83adf1a4"
 C46_MISSING_PUSH_BEFORE = "3092105ce8c7d069837d76f5943fb6441b76609c"
+APPLICATION_ACCEPTANCE_BEFORE = "4d972b3d30dc1d1892d63242a43bc24334f3d3c0"
 PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED, FIFTH_FAILED_WITH_EFFECTS,
            SIXTH_FAILED_POST_CONTEXT, SEVENTH_FAILED_NATIVE_EXPIRY, EIGHTH_FAILED_CATALOGUE_READER,
            NINTH_FAILED_PARTIAL_PREPARATION, TENTH_FAILED_BEFORE_LEASE, VERIFIED_CLOSURE, PODMAN_REPAIR_BEFORE,
@@ -64,7 +65,7 @@ PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED
            C35_SEALED_PRELEASE_BEFORE, C36_TINY_FAILURE_BEFORE, C37_CLOSED_BEFORE,
            C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE, C41_PREINTAKE_BEFORE, C42_BEFORE,
            C43_CLOSED_BEFORE, C44_CLOSED_BEFORE, C45_TERMINAL_INTAKE_BEFORE,
-           C46_MISSING_PUSH_BEFORE)
+           C46_MISSING_PUSH_BEFORE, APPLICATION_ACCEPTANCE_BEFORE)
 CASES = ("failure", "broker-cancel", "expiry-controller-loss")
 
 
@@ -294,6 +295,9 @@ class OperatingContinuationEntryTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertEqual(result.stderr, "Incus admission refused\n")
 
+    def test_application_acceptance_parent_admits_both_actors_and_three_cases(self):
+        self.assert_admitted(APPLICATION_ACCEPTANCE_BEFORE)
+
     def test_ninth_partial_preparation_parent_admits_both_actors_and_three_cases(self):
         # Root must separately prove the original retained UNKNOWN and its
         # independent retirement. Hosted admission grants scheduling only.
@@ -328,6 +332,9 @@ class OperatingContinuationEntryTests(unittest.TestCase):
             ("CALLER_BEFORE", C44_CLOSED_BEFORE[:-1] + "e"),
             ("CALLER_BEFORE", C45_TERMINAL_INTAKE_BEFORE[:-1] + "5"),
             ("CALLER_BEFORE", C46_MISSING_PUSH_BEFORE[:-1] + "d"),
+            ("CALLER_BEFORE", APPLICATION_ACCEPTANCE_BEFORE[:-1] + "8"),
+            ("CALLER_BEFORE", "dd4cf755a3b95cba68c44fee2b8b5228a00bb53e"),
+            ("CALLER_BEFORE", "0f8328a394ed085e3bea3eb8efa3b887de13158b"),
             ("CALLER_ATTEMPT", "2"),
             ("CALLER_EVENT", "workflow_dispatch"),
             ("CALLER_EVENT", "pull_request"),
