@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/collection-quality-profile-isolated.yml"
-ADMISSION_PIN = "f69703c94c899d8e92b9af220be16286bc9c0c76"
+ADMISSION_PIN = "593aacfbb6a600671147ef68dc5907500fa19fa4"
 OBSERVER_PIN = "8d43dd0515d72f534ce9339b032fbddef1b3286d"
 
 
