@@ -64,7 +64,7 @@ jobs:
     steps:
       - id: contract
         name: Compile canonical protected profile admission
-        uses: ltn-it/modulix-validation/.github/actions/admit-incus-profile@1eb0e29ab96112c89cfdf248327693cc5ad810cc
+        uses: ltn-it/modulix-validation/.github/actions/admit-incus-profile@61864ed314e15ff15acd3bacfe77e03ff862215c
         with:
           operating-case: ${{ inputs['operating-case'] }}
           profile: ${{ inputs.profile }}
