@@ -190,7 +190,8 @@ jobs:
         - ciwkr01
     environment:
       name: heavy-isolated-pilot
-    timeout-minutes: 15
+    # Native admission and configuration run before the existing VM execution budget.
+    timeout-minutes: 25
     concurrency:
       group: >-
         modulix-validation-operating-${{ github.repository_id }}-${{ github.run_id }}-${{
