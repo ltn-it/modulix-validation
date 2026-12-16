@@ -191,6 +191,8 @@ class IsolatedHeavyRoutingTests(unittest.TestCase):
         self.assertEqual(observe["name"], "Operating result / ${{ needs.validate-inputs.outputs.operating-case }}")
         self.assertEqual(execute["needs"], "validate-inputs")
         self.assertEqual(observe["needs"], ["validate-inputs", "operating-cell"])
+        self.assertEqual(execute["timeout-minutes"], 25)
+        self.assertEqual(observe["timeout-minutes"], 15)
         for name, action in (("operating-cell", "run-operating-drill"),
                              ("operating-results", "observe-operating-drill")):
             job = jobs[name]
