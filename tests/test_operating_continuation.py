@@ -58,6 +58,7 @@ APPLICATION_ACCEPTANCE_BEFORE = "4d972b3d30dc1d1892d63242a43bc24334f3d3c0"
 OPERATING_CONFIGURATION_DEADLINE_BEFORE = "189b394385d05ac7235763ca52da0c7119912142"
 COLLECTOR_PRELEASE_BEFORE = "ce54922919fb8a649dfe384bf651890b23fcc549"
 TERMINAL_OPERATING_FAILURE_BEFORE = "98580f1c954c97fde35783b9287b5bbb8536630f"
+HOSTED_REFUSAL_BEFORE = "93dc18010d94d2c09c7f529c20ea1ffd4f76b6d6"
 PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED, FIFTH_FAILED_WITH_EFFECTS,
            SIXTH_FAILED_POST_CONTEXT, SEVENTH_FAILED_NATIVE_EXPIRY, EIGHTH_FAILED_CATALOGUE_READER,
            NINTH_FAILED_PARTIAL_PREPARATION, TENTH_FAILED_BEFORE_LEASE, VERIFIED_CLOSURE, PODMAN_REPAIR_BEFORE,
@@ -69,7 +70,7 @@ PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED
            C38_INTAKE_BEFORE, C39_RETIRED_BEFORE, C40_CLOSED_BEFORE, C41_PREINTAKE_BEFORE, C42_BEFORE,
            C43_CLOSED_BEFORE, C44_CLOSED_BEFORE, C45_TERMINAL_INTAKE_BEFORE,
            C46_MISSING_PUSH_BEFORE, APPLICATION_ACCEPTANCE_BEFORE, OPERATING_CONFIGURATION_DEADLINE_BEFORE,
-           COLLECTOR_PRELEASE_BEFORE, TERMINAL_OPERATING_FAILURE_BEFORE)
+           COLLECTOR_PRELEASE_BEFORE, TERMINAL_OPERATING_FAILURE_BEFORE, HOSTED_REFUSAL_BEFORE)
 CASES = ("failure", "broker-cancel", "expiry-controller-loss")
 
 
@@ -306,6 +307,14 @@ class OperatingContinuationEntryTests(unittest.TestCase):
         # Scheduling only: Root independently binds the terminal failed graph,
         # empty bank, absent lease, and exact package before any host effect.
         self.assert_admitted(COLLECTOR_PRELEASE_BEFORE)
+
+    def test_hosted_refusal_successor_admits_only_the_next_protected_parent(self):
+        self.assert_admitted(HOSTED_REFUSAL_BEFORE)
+        for parent in ("764d912d07374f9f1bf6e57cceb72b62459c5f02", HOSTED_REFUSAL_BEFORE.upper(),
+                       HOSTED_REFUSAL_BEFORE[:-1], HOSTED_REFUSAL_BEFORE + "0"):
+            result = run_entry(operating(parent))
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (2, "", "Incus admission refused\n"))
 
     def test_terminal_operating_failure_parent_admits_both_actors_and_three_cases(self):
         self.assert_admitted(TERMINAL_OPERATING_FAILURE_BEFORE)
