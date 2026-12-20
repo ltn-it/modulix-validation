@@ -54,6 +54,7 @@ class OperatingAdmissionTests(unittest.TestCase):
                 "98580f1c954c97fde35783b9287b5bbb8536630f",
                 "93dc18010d94d2c09c7f529c20ea1ffd4f76b6d6",
                 "c3d1db8a9eac54a13200a8eedfc3132eeec76835",
+                "598475acd9d4a10f3e4defb77f2fba84609be3bd",
             ):
                 for actor, actor_id in ADMISSION.SUPPLEMENTARY_ACTORS:
                     with self.subTest(case=case, before=before, actor=actor):
