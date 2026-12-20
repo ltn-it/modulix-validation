@@ -61,6 +61,7 @@ TERMINAL_OPERATING_FAILURE_BEFORE = "98580f1c954c97fde35783b9287b5bbb8536630f"
 HOSTED_REFUSAL_BEFORE = "93dc18010d94d2c09c7f529c20ea1ffd4f76b6d6"
 PRESEAL_EXPIRY_BEFORE = "c3d1db8a9eac54a13200a8eedfc3132eeec76835"
 VERIFIED_STOP_BEFORE = "598475acd9d4a10f3e4defb77f2fba84609be3bd"
+RESULT_OVERLAP_BEFORE = "faf06f3c50267a40f724d546bad37db86e8e1752"
 PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED, FIFTH_FAILED_WITH_EFFECTS,
            SIXTH_FAILED_POST_CONTEXT, SEVENTH_FAILED_NATIVE_EXPIRY, EIGHTH_FAILED_CATALOGUE_READER,
            NINTH_FAILED_PARTIAL_PREPARATION, TENTH_FAILED_BEFORE_LEASE, VERIFIED_CLOSURE, PODMAN_REPAIR_BEFORE,
@@ -73,7 +74,7 @@ PARENTS = (HISTORICAL, FOLLOW_UP, PREAUTH_FOLLOW_UP, THIRD_FAILED, FOURTH_FAILED
            C43_CLOSED_BEFORE, C44_CLOSED_BEFORE, C45_TERMINAL_INTAKE_BEFORE,
            C46_MISSING_PUSH_BEFORE, APPLICATION_ACCEPTANCE_BEFORE, OPERATING_CONFIGURATION_DEADLINE_BEFORE,
            COLLECTOR_PRELEASE_BEFORE, TERMINAL_OPERATING_FAILURE_BEFORE, HOSTED_REFUSAL_BEFORE, PRESEAL_EXPIRY_BEFORE,
-           VERIFIED_STOP_BEFORE)
+           VERIFIED_STOP_BEFORE, RESULT_OVERLAP_BEFORE)
 CASES = ("failure", "broker-cancel", "expiry-controller-loss")
 
 
@@ -321,6 +322,13 @@ class OperatingContinuationEntryTests(unittest.TestCase):
     def test_verified_stop_accepts_only_the_recorded_parent(self):
         self.assert_admitted(VERIFIED_STOP_BEFORE)
         for parent in (VERIFIED_STOP_BEFORE.upper(), VERIFIED_STOP_BEFORE[:-1], VERIFIED_STOP_BEFORE + "0"):
+            result = run_entry(operating(parent))
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (2, "", "Incus admission refused\n"))
+
+    def test_result_overlap_accepts_only_the_recorded_parent(self):
+        self.assert_admitted(RESULT_OVERLAP_BEFORE)
+        for parent in (RESULT_OVERLAP_BEFORE.upper(), RESULT_OVERLAP_BEFORE[:-1], RESULT_OVERLAP_BEFORE + "0"):
             result = run_entry(operating(parent))
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (2, "", "Incus admission refused\n"))
