@@ -1,0 +1,37 @@
+# yamllint disable rule:truthy
+---
+name: G06 protected Runner01 network POC
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  probe:
+    name: G06 network POC
+    if: >-
+      github.repository == 'ltn-it/ansible-collection-supplementary' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == '3dc0001a2e1a9bc5e34795341ff7f16ec23a8a2f' &&
+      github.run_attempt == 1 && github.triggering_actor == github.actor &&
+      ((github.actor == 'litroc' && github.actor_id == '76040632') ||
+       (github.actor == 'litdeg' && github.actor_id == '247824904'))
+    runs-on:
+      group: lit-pis-prd-supplementary-isolated
+      labels: [self-hosted, linux, x64, lit-pis, prd, isolated, ciwkr01]
+    environment: heavy-isolated-pilot
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      id-token: write
+    steps:
+      - name: Run the admitted local network probe and verify its closed result
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = incus-runner-01
+          /usr/libexec/lightning-it/g06-network-poc-client
