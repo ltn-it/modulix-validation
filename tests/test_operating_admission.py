@@ -75,6 +75,21 @@ class OperatingAdmissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ADMISSION.admit(environment() | operating_environment() | ADMISSION.CALLER)
 
+    def test_verified_broker_predecessor_admits_only_expiry_and_failure(self):
+        predecessor = {"CALLER_BEFORE": "3863a280471c47aeddde0db9c495221c6c43cc35"}
+        for case in ("expiry-controller-loss", "failure"):
+            for actor, actor_id in ADMISSION.SUPPLEMENTARY_ACTORS:
+                env = operating_environment(case) | predecessor | {
+                    "CALLER_ACTOR": actor, "CALLER_ACTOR_ID": actor_id, "CALLER_TRIGGERING_ACTOR": actor,
+                }
+                with self.subTest(case=case, actor=actor):
+                    self.assertEqual(ADMISSION.admit(env), ("operating", '{"include":[]}'))
+                    self.assertEqual(ADMISSION.worker_group(env), "lit-pis-prd-supplementary-isolated")
+        with self.assertRaisesRegex(ValueError, "operating-first-main-transition"):
+            ADMISSION.admit(operating_environment("broker-cancel") | predecessor)
+        with self.assertRaises(ValueError):
+            ADMISSION.admit(operating_environment("expiry-controller-loss") | predecessor | {"CALLER_ATTEMPT": "2"})
+
     def test_mixed_or_untyped_inputs_cannot_produce_an_operating_job(self):
         for key, value in (
             ("OPERATING_CASE", ""), ("OPERATING_CASE", "other"), ("OPERATING_CASE", True),
