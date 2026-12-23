@@ -13,7 +13,7 @@ jobs:
     if: >-
       github.repository == 'ltn-it/ansible-collection-supplementary' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == '3dc0001a2e1a9bc5e34795341ff7f16ec23a8a2f' &&
+      github.event.before == 'ad0c015903384363c5108f227b03762294020c35' &&
       github.run_attempt == 1 && github.triggering_actor == github.actor &&
       ((github.actor == 'litroc' && github.actor_id == '76040632') ||
        (github.actor == 'litdeg' && github.actor_id == '247824904'))
