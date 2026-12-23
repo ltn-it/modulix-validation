@@ -66,6 +66,7 @@ OPERATING_PRESEAL_EXPIRY_BEFORE = "c3d1db8a9eac54a13200a8eedfc3132eeec76835"
 OPERATING_VERIFIED_STOP_BEFORE = "598475acd9d4a10f3e4defb77f2fba84609be3bd"
 OPERATING_RESULT_OVERLAP_BEFORE = "faf06f3c50267a40f724d546bad37db86e8e1752"
 OPERATING_BROKER_CANCEL_TIMEOUT_BEFORE = "556cd873dbbd60a529de58f3bce8c35c6d822e7f"
+OPERATING_VERIFIED_BROKER_BEFORE = "3863a280471c47aeddde0db9c495221c6c43cc35"
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 ROLE = re.compile(r"[a-z][a-z0-9_]{0,62}")
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,511}")
@@ -257,8 +258,9 @@ def admit(environment):
                 "operating-source-case")
         # Only the recorded protected-main predecessors are eligible for scheduling.
         # Root admission still independently binds the genuine job and continuation.
+        before = environment.get("CALLER_BEFORE")
         require(
-            environment.get("CALLER_BEFORE")
+            before
             in (OPERATING_BEFORE, OPERATING_CONTINUATION_BEFORE, OPERATING_PREAUTH_BEFORE,
                 OPERATING_THIRD_BEFORE, OPERATING_FOURTH_BEFORE, OPERATING_FIFTH_BEFORE,
                 OPERATING_SIXTH_BEFORE, OPERATING_SEVENTH_BEFORE, OPERATING_EIGHTH_BEFORE,
@@ -281,7 +283,8 @@ def admit(environment):
                 OPERATING_COLLECTOR_PRELEASE_BEFORE, OPERATING_TERMINAL_FAILURE_BEFORE,
                 OPERATING_HOSTED_REFUSAL_BEFORE, OPERATING_PRESEAL_EXPIRY_BEFORE,
                 OPERATING_VERIFIED_STOP_BEFORE, OPERATING_RESULT_OVERLAP_BEFORE,
-                OPERATING_BROKER_CANCEL_TIMEOUT_BEFORE),
+                OPERATING_BROKER_CANCEL_TIMEOUT_BEFORE)
+            or (before == OPERATING_VERIFIED_BROKER_BEFORE and case in {"expiry-controller-loss", "failure"}),
             "operating-first-main-transition",
         )
         raw = environment.get("MATRIX_JSON")
